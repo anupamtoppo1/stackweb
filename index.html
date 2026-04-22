@@ -129,8 +129,6 @@
             background: #f1f3f4;
         }
 
-        .rec-item i { color: #5f6368; }
-
         /* --- CONTENT AREA --- */
         .content-area {
             flex: 1;
@@ -144,7 +142,7 @@
             border: none;
         }
 
-        /* --- C-MEMORY VISUALIZATION (BOTTOM PANEL) --- */
+        /* --- C-MEMORY VISUALIZATION --- */
         .debug-drawer {
             height: 200px;
             background: #1e1e1e;
@@ -185,7 +183,7 @@
             margin-bottom: 2px;
             background: #2d2d2d;
             border-left: 4px solid #888;
-            font-size: 13px;
+            font-size: 11px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -218,26 +216,25 @@
     <div class="browser-window">
         <div class="toolbar">
             <div class="nav-btns">
-                <button id="backBtn" onclick="c_back()" title="C: pop(&backHistory)">&#129044;</button>
-                <button id="forwardBtn" onclick="c_forward()" title="C: pop(&forwardHistory)">&#129046;</button>
-                <button onclick="location.reload()">&#10227;</button>
+                <button id="backBtn" onclick="c_back()" title="Back">&#129044;</button>
+                <button id="forwardBtn" onclick="c_forward()" title="Forward">&#129046;</button>
+                <button onclick="document.getElementById('browserFrame').src += ''">&#10227;</button>
             </div>
             
             <div class="address-bar-container">
                 <div class="address-bar">
                     <input type="text" id="urlInput" 
-                           placeholder="Search Google or type URL" 
+                           placeholder="Enter URL (Note: many sites block embedding)" 
                            onfocus="showRecs()" 
                            onblur="hideRecs()"
                            onkeypress="handleEnter(event)">
                 </div>
-                <!-- Recommendations Dropdown -->
+                <!-- Updated with verified iframe-friendly websites -->
                 <div id="recDropdown" class="recommendations">
-                    <div class="rec-item" onmousedown="quickLoad('google.com')">🔍 <b>google.com</b> (Search Engine)</div>
-                    <div class="rec-item" onmousedown="quickLoad('wikipedia.org')">🌐 <b>wikipedia.org</b> (Encyclopedia)</div>
-                    <div class="rec-item" onmousedown="quickLoad('github.com')">💻 <b>github.com</b> (Code Hosting)</div>
-                    <div class="rec-item" onmousedown="quickLoad('stackoverflow.com')">🛠️ <b>stackoverflow.com</b> (Q&A)</div>
-                    <div class="rec-item" onmousedown="quickLoad('reddit.com')">🤖 <b>reddit.com</b> (Community)</div>
+                    <div class="rec-item" onmousedown="quickLoad('www.example.com')">📄 <b>example.com</b> (Standard Test)</div>
+                    <div class="rec-item" onmousedown="quickLoad('www.w3.org')">🌐 <b>w3.org</b> (Web Standards)</div>
+                    <div class="rec-item" onmousedown="quickLoad('docs.python.org/3/')">🐍 <b>python.org</b> (Python Docs)</div>
+                    <div class="rec-item" onmousedown="quickLoad('www.openstreetmap.org/export/embed.html')">🗺️ <b>openstreetmap.org</b> (Maps)</div>
                 </div>
             </div>
             
@@ -253,35 +250,32 @@
     <div class="debug-drawer">
         <div style="width:250px">
             <div class="badge" style="color:var(--stack-blue)">#define MAX 100</div><br>
-            <div class="badge" style="color:var(--stack-green)">char history[MAX][50]</div>
+            <div class="badge" style="color:var(--stack-green)">char history[MAX][URL_LEN]</div>
             <p style="font-size: 11px; line-height: 1.4;">
-                <strong>POINTERS:</strong><br>
-                backHistory.top: <span id="backTop">0</span><br>
-                forwardHistory.top: <span id="fwdTop">0</span><br><br>
-                <span style="color:#888">// Currently Browsing:</span><br>
+                <strong>STACK POINTERS:</strong><br>
+                back.top: <span id="backTop">0</span><br>
+                fwd.top: <span id="fwdTop">0</span><br><br>
+                <span style="color:#888">// Currently at:</span><br>
                 <span id="peekVal" style="color:#ffca28"></span>
             </p>
         </div>
 
         <div class="stack-container">
-            <div class="stack-header">backHistory (Stack)</div>
+            <div class="stack-header">backHistory Stack</div>
             <div class="stack-data" id="backStackView"></div>
         </div>
 
         <div class="stack-container">
-            <div class="stack-header">forwardHistory (Stack)</div>
+            <div class="stack-header">forwardHistory Stack</div>
             <div class="stack-data" id="fwdStackView"></div>
         </div>
     </div>
 
     <script>
-        // --- C CODE STATE SIMULATION ---
-        const MAX = 100;
-        
-        // PRE-POPULATING DATA AS REQUESTED
-        let backHistory = ["https://www.google.com", "https://www.github.com"];
-        let forwardHistory = ["https://www.bing.com"];
-        let currentPage = "https://www.wikipedia.org";
+        // --- STACK DATA ---
+        let backHistory = ["https://www.example.com"];
+        let forwardHistory = [];
+        let currentPage = "https://www.w3.org/";
 
         const iframe = document.getElementById('browserFrame');
         const urlInput = document.getElementById('urlInput');
@@ -294,7 +288,6 @@
             backHistory.forEach((url, index) => {
                 const item = document.createElement('div');
                 item.className = 'stack-item';
-                if(index === backHistory.length - 1) item.classList.add('active');
                 item.innerHTML = `<span class="top-marker">[${index}]</span> ${url}`;
                 backView.appendChild(item);
             });
@@ -305,49 +298,37 @@
             forwardHistory.forEach((url, index) => {
                 const item = document.createElement('div');
                 item.className = 'stack-item';
-                if(index === forwardHistory.length - 1) item.classList.add('active');
                 item.innerHTML = `<span class="top-marker">[${index}]</span> ${url}`;
                 fwdView.appendChild(item);
             });
 
-            document.getElementById('backTop').innerText = backHistory.length - 1;
-            document.getElementById('fwdTop').innerText = forwardHistory.length - 1;
-            document.getElementById('peekVal').innerText = `"${currentPage}"`;
+            document.getElementById('backTop').innerText = backHistory.length;
+            document.getElementById('fwdTop').innerText = forwardHistory.length;
+            document.getElementById('peekVal').innerText = currentPage;
             
-            document.getElementById('backBtn').disabled = backHistory.length <= 0;
-            document.getElementById('forwardBtn').disabled = forwardHistory.length <= 0;
+            document.getElementById('backBtn').disabled = backHistory.length === 0;
+            document.getElementById('forwardBtn').disabled = forwardHistory.length === 0;
         }
 
         function loadPage(url) {
-            // Smart URL logic
             let target = url;
-            if (!url.includes('.') || url.includes(' ')) {
-                target = "https://www.google.com/search?q=" + encodeURIComponent(url);
-            } else if (!url.startsWith('http')) {
+            if (!url.startsWith('http')) {
                 target = 'https://' + url;
             }
-
             currentPage = target;
             iframe.src = target;
             urlInput.value = target;
             updateMemoryView();
         }
 
-        // --- C OPERATIONS ---
-
         function c_push_new() {
             let newUrl = urlInput.value.trim();
-            if(!newUrl) {
-                loadPage("google.com"); // Default to google if empty
-                return;
-            }
+            if(!newUrl) return;
 
-            // Logic: Push current to back stack
-            if(currentPage !== "") {
-                backHistory.push(currentPage);
-            }
-
-            // Logic: New navigation clears forward stack
+            // When navigating to a new page:
+            // 1. Push current page to backHistory
+            backHistory.push(currentPage);
+            // 2. Clear forwardHistory (like a real browser)
             forwardHistory = [];
             
             loadPage(newUrl);
@@ -369,29 +350,18 @@
             }
         }
 
-        // --- RECOMMENDATION LOGIC ---
-        function showRecs() {
-            recDropdown.style.display = 'block';
-        }
-
-        function hideRecs() {
-            // Delay hide to allow the 'onmousedown' event to fire on items
-            setTimeout(() => {
-                recDropdown.style.display = 'none';
-            }, 200);
-        }
+        function showRecs() { recDropdown.style.display = 'block'; }
+        function hideRecs() { setTimeout(() => { recDropdown.style.display = 'none'; }, 200); }
 
         function quickLoad(url) {
             urlInput.value = url;
             c_push_new();
-            recDropdown.style.display = 'none';
         }
 
         function handleEnter(e) {
             if (e.key === 'Enter') c_push_new();
         }
 
-        // Initialize Browser
         window.onload = () => {
             loadPage(currentPage);
         };
