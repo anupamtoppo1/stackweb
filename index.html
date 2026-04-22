@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>C-Logic Browser Simulator</title>
+    <style>
+        :root {
+            --browser-gray: #dee1e6;
+            --url-bar: #f1f3f4;
+            --stack-blue: #0d6efd;
+            --stack-green: #198754;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            background: #202124;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* --- BROWSER UI --- */
+        .browser-window {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #fff;
+            margin: 10px;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+
+        .toolbar {
+            background: var(--browser-gray);
+            padding: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .nav-btns {
+            display: flex;
+            gap: 5px;
+        }
+
+        .nav-btns button {
+            background: none;
+            border: none;
+            font-size: 20px;
+            cursor: pointer;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .nav-btns button:hover:not(:disabled) {
+            background: rgba(0,0,0,0.1);
+        }
+
+        .nav-btns button:disabled {
+            color: #aaa;
+            cursor: not-allowed;
+        }
+
+        .address-bar {
+            flex: 1;
+            background: var(--url-bar);
+            border-radius: 20px;
+            padding: 5px 15px;
+            display: flex;
+            align-items: center;
+            border: 1px solid transparent;
+        }
+
+        .address-bar:focus-within {
+            background: #fff;
+            border-color: #4285f4;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+
+        .address-bar input {
+            border: none;
+            background: none;
+            width: 100%;
+            outline: none;
+            font-size: 14px;
+        }
+
+        .content-area {
+            flex: 1;
+            background: #fff;
+            position: relative;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        /* --- C-MEMORY VISUALIZATION (BOTTOM PANEL) --- */
+        .debug-drawer {
+            height: 200px;
+            background: #1e1e1e;
+            color: #d4d4d4;
+            display: flex;
+            padding: 10px;
+            gap: 20px;
+            font-family: 'Consolas', monospace;
+            border-top: 2px solid #444;
+        }
+
+        .stack-container {
+            flex: 1;
+            border: 1px solid #444;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stack-header {
+            background: #333;
+            padding: 5px;
+            font-size: 12px;
+            text-align: center;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .stack-data {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column-reverse; /* Shows top of stack at top */
+            padding: 5px;
+        }
+
+        .stack-item {
+            padding: 3px 8px;
+            margin-bottom: 2px;
+            background: #2d2d2d;
+            border-left: 4px solid #888;
+            font-size: 13px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .stack-item.active {
+            background: #3e3e42;
+            border-left-color: var(--stack-blue);
+            color: #fff;
+        }
+
+        .top-marker {
+            color: #ffca28;
+            font-weight: bold;
+            margin-right: 5px;
+        }
+
+        .info-panel {
+            width: 250px;
+            font-size: 12px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #444;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="browser-window">
+        <!-- Browser Toolbar -->
+        <div class="toolbar">
+            <div class="nav-btns">
+                <button id="backBtn" onclick="c_back()" title="C Logic: pop(&backHistory)">&#129044;</button>
+                <button id="forwardBtn" onclick="c_forward()" title="C Logic: pop(&forwardHistory)">&#129046;</button>
+                <button onclick="location.reload()">&#10227;</button>
+            </div>
+            <div class="address-bar">
+                <input type="text" id="urlInput" placeholder="Enter URL (Use 'example.com' or 'wikipedia.org' for testing)" onkeypress="handleEnter(event)">
+            </div>
+            <button onclick="c_push_new()" style="background:#4285f4; color:white; border:none; padding:5px 15px; border-radius:4px; cursor:pointer;">Go</button>
+        </div>
+
+        <!-- Real Web Content -->
+        <div class="content-area">
+            <iframe id="browserFrame" src="about:blank"></iframe>
+            
+            <!-- Welcome Overlay if frame is empty -->
+            <div id="welcome" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); text-align:center;">
+                <h2 style="color:#555">Stack Browser Simulator</h2>
+                <p>Note: Many sites block iframe loading. Try:</p>
+                <button onclick="quickLoad('https://www.wikipedia.org')">Wikipedia</button>
+                <button onclick="quickLoad('https://www.bing.com')">Bing</button>
+                <button onclick="quickLoad('https://example.com')">Example.com</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- C Logic Visualization -->
+    <div class="debug-drawer">
+        <div class="info-panel">
+            <div class="badge" style="color:var(--stack-blue)">#define MAX 100</div><br>
+            <div class="badge" style="color:var(--stack-green)">char history[MAX][50]</div>
+            <p style="font-size: 11px; line-height: 1.4;">
+                <strong>CURRENT C STATE:</strong><br>
+                backHistory.top: <span id="backTop">-1</span><br>
+                forwardHistory.top: <span id="fwdTop">-1</span><br><br>
+                <span style="color:#888">// Peek shows:</span><br>
+                <span id="peekVal" style="color:#ffca28">NULL</span>
+            </p>
+        </div>
+
+        <div class="stack-container">
+            <div class="stack-header">backHistory (Stack)</div>
+            <div class="stack-data" id="backStackView"></div>
+        </div>
+
+        <div class="stack-container">
+            <div class="stack-header">forwardHistory (Stack)</div>
+            <div class="stack-data" id="fwdStackView"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- C CODE STATE SIMULATION ---
+        const MAX = 100;
+        let backHistory = [];
+        let forwardHistory = [];
+        let currentPage = "";
+
+        const iframe = document.getElementById('browserFrame');
+        const urlInput = document.getElementById('urlInput');
+        const welcome = document.getElementById('welcome');
+
+        function updateMemoryView() {
+            // Update Back Stack
+            const backView = document.getElementById('backStackView');
+            backView.innerHTML = '';
+            backHistory.forEach((url, index) => {
+                const item = document.createElement('div');
+                item.className = 'stack-item';
+                if(index === backHistory.length - 1) item.classList.add('active');
+                item.innerHTML = `<span class="top-marker">[${index}]</span> ${url}`;
+                backView.appendChild(item);
+            });
+
+            // Update Forward Stack
+            const fwdView = document.getElementById('fwdStackView');
+            fwdView.innerHTML = '';
+            forwardHistory.forEach((url, index) => {
+                const item = document.createElement('div');
+                item.className = 'stack-item';
+                if(index === forwardHistory.length - 1) item.classList.add('active');
+                item.innerHTML = `<span class="top-marker">[${index}]</span> ${url}`;
+                fwdView.appendChild(item);
+            });
+
+            // Update Logic text
+            document.getElementById('backTop').innerText = backHistory.length - 1;
+            document.getElementById('fwdTop').innerText = forwardHistory.length - 1;
+            document.getElementById('peekVal').innerText = currentPage || "NULL";
+            
+            // Buttons
+            document.getElementById('backBtn').disabled = backHistory.length <= 0;
+            document.getElementById('forwardBtn').disabled = forwardHistory.length <= 0;
+        }
+
+        function loadURL(url) {
+            if (!url.startsWith('http')) url = 'https://' + url;
+            currentPage = url;
+            iframe.src = url;
+            urlInput.value = url;
+            welcome.style.display = 'none';
+            updateMemoryView();
+        }
+
+        function quickLoad(url) {
+            urlInput.value = url;
+            c_push_new();
+        }
+
+        // --- C OPERATIONS ---
+
+        // Simulate main() user visiting a new page
+        function c_push_new() {
+            let newUrl = urlInput.value.trim();
+            if(!newUrl) return;
+
+            // Logic: If we are on a page, push current to backHistory
+            if(currentPage !== "") {
+                if(backHistory.length < MAX) {
+                    backHistory.push(currentPage);
+                }
+            }
+
+            // Logic: Visiting new page clears forwardHistory (standard C logic)
+            forwardHistory = [];
+            
+            loadURL(newUrl);
+        }
+
+        // Simulate user presses back
+        function c_back() {
+            if(backHistory.length > 0) {
+                // Push current page to forwardHistory
+                forwardHistory.push(currentPage);
+                // Pop from backHistory
+                currentPage = backHistory.pop();
+                loadURL(currentPage);
+            }
+        }
+
+        // Simulate user presses forward
+        function c_forward() {
+            if(forwardHistory.length > 0) {
+                // Push current page to backHistory
+                backHistory.push(currentPage);
+                // Pop from forwardHistory
+                currentPage = forwardHistory.pop();
+                loadURL(currentPage);
+            }
+        }
+
+        function handleEnter(e) {
+            if (e.key === 'Enter') c_push_new();
+        }
+
+        // Initialize with C code simulation (Google -> Wikipedia -> StackOverflow)
+        window.onload = () => {
+            // Mimic your main() logic sequence
+            // We start at empty, visit Google, then Wikipedia, then StackOverflow
+            setTimeout(() => {
+                quickLoad('https://www.wikipedia.org'); // Start here for better visibility
+            }, 500);
+        };
+    </script>
+</body>
+</html>
